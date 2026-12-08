@@ -8,7 +8,9 @@ const KEY = "ilpp.phone";
 export function usePhone() {
   const [phone, setPhone] = useState(() => (typeof window === "undefined" ? "" : (window.localStorage.getItem(KEY) ?? "")));
   const remember = (p: string) => window.localStorage.setItem(KEY, p);
-  return [phone, setPhone, remember] as const;
+  /** Torna a llegir el valor desat (p. ex. si s'ha desat des d'un altre formulari de la pàgina) */
+  const reload = () => setPhone((cur) => cur || (window.localStorage.getItem(KEY) ?? ""));
+  return [phone, setPhone, remember, reload] as const;
 }
 
 export const validPhone = (p: string) => p.replace(/[^\d+]/g, "").length >= 9;

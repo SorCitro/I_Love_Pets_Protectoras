@@ -208,7 +208,7 @@ function SlotList({ animals, slots, bookings, onChange }: { animals: Animal[]; s
       {upcoming.length === 0 && <p className="text-muted">{t("panel.walks.none")}</p>}
       {[...byDay.entries()].map(([day, list]) => (
         <div key={day} className="card overflow-hidden">
-          <p className="bg-brand-soft px-5 py-2.5 text-sm font-extrabold capitalize text-brand-dark">{formatDate(list[0].startAt.toDate())}</p>
+          <p className="bg-brand-soft px-5 py-2.5 text-sm font-extrabold first-letter:uppercase text-brand-dark">{formatDate(list[0].startAt.toDate())}</p>
           <ul className="divide-y divide-black/5">
             {list.map((s) => {
               const b = bookingBySlot.get(s.id);

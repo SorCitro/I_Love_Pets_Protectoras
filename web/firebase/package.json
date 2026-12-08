@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-ilpp \"vitest run\""
+    "test": "firebase emulators:exec --only firestore --project demo-ilpp \"vitest run\"",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-ilpp",
+    "seed": "node seed.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

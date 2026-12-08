@@ -103,7 +103,7 @@ function VisitRow({ v, onChange }: { v: VisitRequest; onChange: () => void }) {
             <span className="chip bg-cream text-muted">{t(`service.${v.type}` as MessageKey)}</span>
             <StatusChip status={v.status} />
           </div>
-          <p className="font-bold capitalize">{formatDateTime((v.scheduledAt ?? v.proposedAt).toDate())}</p>
+          <p className="font-bold first-letter:uppercase">{formatDateTime((v.scheduledAt ?? v.proposedAt).toDate())}</p>
           {v.status === "counter_proposed" && v.shelterProposedAt && (
             <p className="text-sm text-brand-dark">
               {t("panel.visits.waitingUser")}: <b>{formatDateTime(v.shelterProposedAt.toDate())}</b>

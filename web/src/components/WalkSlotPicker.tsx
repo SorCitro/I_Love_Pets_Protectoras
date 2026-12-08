@@ -16,7 +16,7 @@ export function WalkSlotPicker({ animal }: { animal: Animal }) {
   const { user, profile, isShelter } = useAuth();
   const [slots, setSlots] = useState<WalkSlot[] | null>(null);
   const [selected, setSelected] = useState<WalkSlot | null>(null);
-  const [phone, setPhone, rememberPhone] = usePhone();
+  const [phone, setPhone, rememberPhone, reloadPhone] = usePhone();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
 
@@ -79,14 +79,14 @@ export function WalkSlotPicker({ animal }: { animal: Animal }) {
         <div className="max-h-96 space-y-4 overflow-y-auto pr-1">
           {byDay.map(([day, list]) => (
             <div key={day}>
-              <p className="mb-2 text-sm font-bold capitalize">{formatDate(list[0].startAt.toDate())}</p>
+              <p className="mb-2 text-sm font-bold first-letter:uppercase">{formatDate(list[0].startAt.toDate())}</p>
               <div className="flex flex-wrap gap-2">
                 {list.map((s) => (
                   <button
                     key={s.id}
                     type="button"
                     disabled={!user || isShelter}
-                    onClick={() => (setSelected(s), setResult(null))}
+                    onClick={() => (setSelected(s), setResult(null), reloadPhone())}
                     aria-pressed={selected?.id === s.id}
                     className={`rounded-xl border px-3 py-2 text-sm font-bold transition disabled:cursor-default ${
                       selected?.id === s.id ? "border-brand bg-brand text-white" : "border-black/10 bg-white hover:border-brand"

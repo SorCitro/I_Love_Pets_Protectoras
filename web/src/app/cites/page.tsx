@@ -114,7 +114,7 @@ function VisitItem({ v, onChange }: { v: VisitRequest; onChange: () => void }) {
           <StatusChip status={v.status} />
         </div>
         {v.status === "confirmed" && v.scheduledAt ? (
-          <p className="font-bold capitalize">{formatDateTime(v.scheduledAt.toDate())}</p>
+          <p className="font-bold first-letter:uppercase">{formatDateTime(v.scheduledAt.toDate())}</p>
         ) : (
           <p className="text-sm">
             {t("my.youProposed")}: <span className="font-semibold">{formatDateTime(v.proposedAt.toDate())}</span>
@@ -162,7 +162,7 @@ function WalkItem({ w, onChange }: { w: WalkBooking; onChange: () => void }) {
           <span className="chip bg-cream text-muted">{t("service.walks")}</span>
           <StatusChip status={w.status === "booked" ? "booked" : "cancelled"} />
         </div>
-        <p className="font-bold capitalize">
+        <p className="font-bold first-letter:uppercase">
           {formatDateTime(w.startAt.toDate())} – {formatTime(w.endAt.toDate())}
         </p>
       </div>
