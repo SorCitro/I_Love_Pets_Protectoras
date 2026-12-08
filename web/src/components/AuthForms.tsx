@@ -181,6 +181,16 @@ export function SignupForm() {
         </p>
       }
     >
+      <Link
+        href="/registre-protectora"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-brand/20 bg-brand-soft px-4 py-3 transition hover:border-brand"
+      >
+        <span>
+          <span className="block font-extrabold text-brand-dark">{t("auth.iAmShelter")}</span>
+          <span className="block text-sm text-muted">{t("auth.iAmShelterHint")}</span>
+        </span>
+        <span aria-hidden className="text-xl text-brand-dark">→</span>
+      </Link>
       <GoogleButton onError={setErr} />
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
