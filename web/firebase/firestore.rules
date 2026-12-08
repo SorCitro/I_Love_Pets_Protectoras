@@ -1,0 +1,193 @@
+rules_version = '2';
+
+// =====================================================================================
+//  REGLES PER A LES COL·LECCIONS NOVES DE LA WEB
+//
+//  ⚠️  NO PUBLIQUIS AQUEST FITXER TAL QUAL: substituiria les regles que ja té el projecte
+//  i l'app Android podria deixar de funcionar.
+//  Copia només el bloc marcat "INICI BLOC WEB" ... "FI BLOC WEB" (i les funcions)
+//  dins de les regles actuals, a Firebase Console > Firestore > Regles.
+//  Les col·leccions existents (animals, animal_shelters, users, ...) no es toquen.
+//
+//  El bloc "NOMÉS PER ALS TESTS" de sota imita unes regles permissives per a les
+//  col·leccions de l'app perquè els tests puguin crear dades.
+// =====================================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------- INICI BLOC WEB ----------------------------
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isShelterOf(shelterId) { return signedIn() && uid() == shelterId; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyChanges(keys) { return changed().hasOnly(keys); }
+    function isText(v, max) { return v is string && v.size() <= max; }
+
+    // ---- Visites d'adopció / acollida ----
+    // id del document: {uid}_{animalId}_{type}
+    match /visit_requests/{id} {
+      function animalDoc(animalId) { return get(/databases/$(database)/documents/animals/$(animalId)).data; }
+
+      function validNew(d) {
+        return d.keys().hasOnly(['type','animal','animalName','animalShelter','user','userName','userEmail',
+                                 'userPhone','userMessage','proposedAt','shelterProposedAt','shelterMessage',
+                                 'scheduledAt','status','cancelledBy','createdAt','updatedAt'])
+          && d.user == uid()
+          && id == uid() + '_' + d.animal + '_' + d.type
+          && d.type in ['adoption', 'hosting']
+          && d.status == 'pending'
+          && d.animalShelter == animalDoc(d.animal).animalShelter
+          && d.proposedAt is timestamp
+          && d.proposedAt > request.time + duration.value(23, 'h')
+          && d.proposedAt < request.time + duration.value(61, 'd')
+          && d.scheduledAt == null && d.shelterProposedAt == null && d.cancelledBy == null
+          && isText(d.userName, 200) && isText(d.userEmail, 200)
+          && isText(d.userPhone, 40) && d.userPhone.size() >= 6
+          && isText(d.userMessage, 2000) && isText(d.animalName, 200) && isText(d.shelterMessage, 0)
+          && d.createdAt == request.time && d.updatedAt == request.time;
+      }
+
+      // resource == null: permet comprovar si ja existeix la pròpia sol·licitud
+      allow read: if signedIn() && (resource == null || resource.data.user == uid() || resource.data.animalShelter == uid());
+
+      allow create: if signedIn() && validNew(request.resource.data);
+
+      allow update: if signedIn() && request.resource.data.updatedAt == request.time && (
+        // Torna a demanar després d'una sol·licitud tancada (mateix id)
+        (resource.data.user == uid()
+          && resource.data.status in ['cancelled', 'declined']
+          && validNew(request.resource.data))
+        // La persona accepta la contraproposta
+        || (resource.data.user == uid()
+          && resource.data.status == 'counter_proposed'
+          && request.resource.data.status == 'confirmed'
+          && request.resource.data.scheduledAt == resource.data.shelterProposedAt
+          && onlyChanges(['status', 'scheduledAt', 'updatedAt']))
+        // La persona anul·la
+        || (resource.data.user == uid()
+          && resource.data.status in ['pending', 'counter_proposed', 'confirmed']
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == 'user'
+          && onlyChanges(['status', 'cancelledBy', 'updatedAt']))
+        // La protectora confirma la data proposada
+        || (isShelterOf(resource.data.animalShelter)
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'confirmed'
+          && request.resource.data.scheduledAt == resource.data.proposedAt
+          && isText(request.resource.data.shelterMessage, 1000)
+          && onlyChanges(['status', 'scheduledAt', 'shelterMessage', 'updatedAt']))
+        // La protectora proposa una altra data
+        || (isShelterOf(resource.data.animalShelter)
+          && resource.data.status in ['pending', 'counter_proposed']
+          && request.resource.data.status == 'counter_proposed'
+          && request.resource.data.shelterProposedAt is timestamp
+          && request.resource.data.shelterProposedAt > request.time
+          && isText(request.resource.data.shelterMessage, 1000)
+          && onlyChanges(['status', 'shelterProposedAt', 'shelterMessage', 'updatedAt']))
+        // La protectora la rebutja
+        || (isShelterOf(resource.data.animalShelter)
+          && resource.data.status in ['pending', 'counter_proposed']
+          && request.resource.data.status == 'declined'
+          && isText(request.resource.data.shelterMessage, 1000)
+          && onlyChanges(['status', 'shelterMessage', 'updatedAt']))
+        // La protectora anul·la una visita confirmada
+        || (isShelterOf(resource.data.animalShelter)
+          && resource.data.status == 'confirmed'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == 'shelter'
+          && isText(request.resource.data.shelterMessage, 1000)
+          && onlyChanges(['status', 'cancelledBy', 'shelterMessage', 'updatedAt']))
+      );
+
+      allow delete: if false;
+    }
+
+    // ---- Franges de passeig (públiques, sense dades personals) ----
+    match /walk_slots/{slotId} {
+      function bookingAfter() { return getAfter(/databases/$(database)/documents/walk_slot_bookings/$(slotId)).data; }
+
+      allow read: if true;
+
+      allow create: if isShelterOf(request.resource.data.animalShelter)
+        && request.resource.data.keys().hasOnly(['animal', 'animalShelter', 'startAt', 'endAt', 'status', 'createdAt'])
+        && get(/databases/$(database)/documents/animals/$(request.resource.data.animal)).data.animalShelter == uid()
+        && request.resource.data.status == 'open'
+        && request.resource.data.startAt is timestamp
+        && request.resource.data.endAt is timestamp
+        && request.resource.data.startAt > request.time
+        && request.resource.data.endAt > request.resource.data.startAt
+        && request.resource.data.endAt < request.resource.data.startAt + duration.value(8, 'h')
+        && request.resource.data.createdAt == request.time;
+
+      // Només lliures. Les reservades s'han d'anul·lar primer.
+      allow delete: if isShelterOf(resource.data.animalShelter) && resource.data.status == 'open';
+
+      allow update: if signedIn() && onlyChanges(['status']) && (
+        // Reserva: alhora s'ha de crear la reserva d'aquesta persona
+        (resource.data.status == 'open' && request.resource.data.status == 'booked'
+          && bookingAfter().user == uid() && bookingAfter().status == 'booked'
+          && resource.data.startAt > request.time + duration.value(2, 'h')
+          && resource.data.startAt < request.time + duration.value(31, 'd'))
+        // Anul·lació: alhora s'ha d'anul·lar la reserva
+        || (resource.data.status == 'booked' && request.resource.data.status == 'open'
+          && bookingAfter().status == 'cancelled'
+          && (bookingAfter().user == uid() || isShelterOf(resource.data.animalShelter)))
+      );
+    }
+
+    // ---- Reserves de passeig (id = id de la franja) ----
+    match /walk_slot_bookings/{slotId} {
+      function slotNow() { return get(/databases/$(database)/documents/walk_slots/$(slotId)).data; }
+      function slotAfter() { return getAfter(/databases/$(database)/documents/walk_slots/$(slotId)).data; }
+
+      function validBooking(d) {
+        return d.keys().hasOnly(['slot','animal','animalName','animalShelter','user','userName','userEmail',
+                                 'userPhone','startAt','endAt','status','cancelledBy','createdAt','updatedAt'])
+          && d.user == uid()
+          && d.slot == slotId
+          && d.status == 'booked'
+          && d.cancelledBy == null
+          && slotNow().status == 'open'
+          && slotAfter().status == 'booked'
+          && d.animal == slotNow().animal
+          && d.animalShelter == slotNow().animalShelter
+          && d.startAt == slotNow().startAt
+          && d.endAt == slotNow().endAt
+          && isText(d.userName, 200) && isText(d.userEmail, 200) && isText(d.userPhone, 40)
+          && isText(d.animalName, 200)
+          && d.createdAt == request.time && d.updatedAt == request.time;
+      }
+
+      allow read: if signedIn() && (resource.data.user == uid() || resource.data.animalShelter == uid());
+
+      allow create: if signedIn() && validBooking(request.resource.data);
+
+      allow update: if signedIn() && (
+        // Reutilitzar una reserva anul·lada (la franja ha tornat a quedar lliure)
+        (resource.data.status == 'cancelled' && validBooking(request.resource.data))
+        // Anul·lar (persona o protectora); la franja torna a quedar lliure
+        || (resource.data.status == 'booked'
+          && (resource.data.user == uid() || isShelterOf(resource.data.animalShelter))
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == (resource.data.user == uid() ? 'user' : 'shelter')
+          && request.resource.data.updatedAt == request.time
+          && slotAfter().status == 'open'
+          && onlyChanges(['status', 'cancelledBy', 'updatedAt']))
+      );
+
+      allow delete: if false;
+    }
+
+    // ----------------------------- FI BLOC WEB ------------------------------
+
+
+    // ------------------------ NOMÉS PER ALS TESTS ---------------------------
+    // (Al projecte real ja hi ha regles per a aquestes col·leccions; no les copiïs.)
+    match /animals/{id} { allow read: if true; allow write: if signedIn(); }
+    match /animal_shelters/{id} { allow read: if true; allow write: if signedIn() && uid() == id; }
+    match /animal_categories/{id} { allow read: if true; }
+    match /users/{id} { allow read, write: if signedIn() && uid() == id; }
+  }
+}

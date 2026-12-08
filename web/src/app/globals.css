@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #7a6bbb;
+  --color-brand-dark: #5d4fa0;
+  --color-brand-soft: #efecf8;
+  --color-heart: #c5302c;
+  --color-heart-soft: #fbeceb;
+  --color-cream: #fbf8f4;
+  --color-ink: #2b2733;
+  --color-muted: #6b6574;
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+}
+@utility btn-secondary {
+  @apply btn border border-brand/30 bg-white text-brand-dark hover:bg-brand-soft;
+}
+@utility btn-danger {
+  @apply btn border border-heart/30 bg-white text-heart hover:bg-heart-soft;
+}
+@utility card {
+  @apply rounded-3xl bg-white shadow-[0_1px_2px_rgba(43,39,51,0.06),0_8px_24px_rgba(43,39,51,0.06)];
+}
+@utility field {
+  @apply block w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-semibold text-ink;
+}
+@utility chip {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold;
+}
