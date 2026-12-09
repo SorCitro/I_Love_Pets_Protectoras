@@ -1,22 +1,24 @@
 rules_version = '2';
 
 // =====================================================================================
-//  REGLES PER A LES COL·LECCIONS NOVES DE LA WEB
+//  REGLES DE FIRESTORE DEL PROJECTE ILPP (app Android + web)
 //
-//  ⚠️  NO PUBLIQUIS AQUEST FITXER TAL QUAL: substituiria les regles que ja té el projecte
-//  i l'app Android podria deixar de funcionar.
-//  Copia només el bloc marcat "INICI BLOC WEB" ... "FI BLOC WEB" (i les funcions)
-//  dins de les regles actuals, a Firebase Console > Firestore > Regles.
-//  Les col·leccions existents (animals, animal_shelters, users, ...) no es toquen.
+//  Aquest fitxer és complet: es pot publicar sencer a Firebase Console > Firestore > Regles
+//  (o amb `firebase deploy --only firestore:rules`). Substitueix les regles obertes actuals.
 //
-//  El bloc "NOMÉS PER ALS TESTS" de sota imita unes regles permissives per a les
-//  col·leccions de l'app perquè els tests puguin crear dades.
+//  - Col·leccions de l'app: animals, animal_shelters, animal_categories, users,
+//    users/{uid}/animal_favs, animal_walk_bookings. Les regles segueixen exactament
+//    el que fa l'app (incloent que desa els documents amb set() sencer).
+//  - Col·leccions de la web: visit_requests, walk_slots, walk_slot_bookings.
+//  - Tot el que no surt aquí queda tancat.
+//
+//  Tests: `cd web/firebase && npm install && npm test` (cal Java per a l'emulador).
 // =====================================================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ---------------------------- INICI BLOC WEB ----------------------------
+    // ------------------------------- FUNCIONS -------------------------------
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
@@ -24,6 +26,8 @@ service cloud.firestore {
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function onlyChanges(keys) { return changed().hasOnly(keys); }
     function isText(v, max) { return v is string && v.size() <= max; }
+
+    // ---------------------------- COL·LECCIONS WEB ----------------------------
 
     // ---- Visites d'adopció / acollida ----
     // id del document: {uid}_{animalId}_{type}
@@ -180,14 +184,56 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ----------------------------- FI BLOC WEB ------------------------------
+    // --------------------------- COL·LECCIONS DE L'APP ---------------------------
 
+    function isShelter() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(uid())).data.get('isAnimalShelter', false) == true;
+    }
 
-    // ------------------------ NOMÉS PER ALS TESTS ---------------------------
-    // (Al projecte real ja hi ha regles per a aquestes col·leccions; no les copiïs.)
-    match /animals/{id} { allow read: if true; allow write: if signedIn(); }
-    match /animal_shelters/{id} { allow read: if true; allow write: if signedIn() && uid() == id; }
-    match /animal_categories/{id} { allow read: if true; }
-    match /users/{id} { allow read, write: if signedIn() && uid() == id; }
+    // Fitxes d'animals: públiques. Només la protectora propietària les crea, edita o esborra.
+    match /animals/{animalId} {
+      allow read: if true;
+      allow create: if isShelter() && request.resource.data.animalShelter == uid();
+      allow update: if isShelter() && resource.data.animalShelter == uid()
+                    && request.resource.data.animalShelter == uid();
+      allow delete: if isShelter() && resource.data.animalShelter == uid();
+    }
+
+    // Fitxa de la protectora: pública. Només la mateixa protectora (mateix id que l'usuari).
+    match /animal_shelters/{shelterId} {
+      allow read: if true;
+      allow write: if signedIn() && uid() == shelterId;
+    }
+
+    // Categories: només lectura (es gestionen des de la consola).
+    match /animal_categories/{categoryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Perfil d'usuari: cadascú el seu. Les protectores poden llegir perfils
+    // (l'app mostra el nom de qui ha reservat un passeig).
+    match /users/{userId} {
+      allow read: if signedIn() && (uid() == userId || isShelter());
+      allow create, update: if signedIn() && uid() == userId;
+      allow delete: if false;
+
+      // Preferits: privats.
+      match /animal_favs/{favId} {
+        allow read, write: if signedIn() && uid() == userId;
+      }
+    }
+
+    // Reserves de passeig de l'app (antigues). Qualsevol usuari amb compte les pot llegir
+    // perquè l'app comprova si un dia ja està agafat (només contenen ids i la data).
+    match /animal_walk_bookings/{bookingId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.user == uid()
+                    && request.resource.data.animalShelter
+                       == get(/databases/$(database)/documents/animals/$(request.resource.data.animal)).data.animalShelter;
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.user == uid() || resource.data.animalShelter == uid());
+    }
   }
 }

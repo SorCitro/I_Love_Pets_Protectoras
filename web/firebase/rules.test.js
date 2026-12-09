@@ -23,6 +23,11 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, "animals/rex"), { name: "Rex", animalShelter: "shelter1" });
     await setDoc(doc(db, "animal_shelters/shelter1"), { name: "Protectora 1" });
+    await setDoc(doc(db, "users/shelter1"), { name: "Protectora 1", isAnimalShelter: true });
+    await setDoc(doc(db, "users/shelter2"), { name: "Protectora 2", isAnimalShelter: true });
+    await setDoc(doc(db, "users/anna"), { name: "Anna", email: "anna@example.com", isAnimalShelter: false });
+    await setDoc(doc(db, "users/bob"), { name: "Bob", email: "bob@example.com", isAnimalShelter: false });
+    await setDoc(doc(db, "animal_categories/dog"), { name: "Gossos" });
     await setDoc(doc(db, "walk_slots/slot1"), {
       animal: "rex", animalShelter: "shelter1", startAt: at(48 * H), endAt: at(49 * H), status: "open", createdAt: at(0),
     });
@@ -214,5 +219,101 @@ describe("walk_slots i walk_slot_bookings", () => {
   it("no es pot reservar una franja que comença d'aquí menys de 2h", async () => {
     await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "walk_slots/slot1"), { startAt: at(H), endAt: at(2 * H) }));
     await assertFails(book("anna"));
+  });
+});
+
+// ------------------------------------------------------------------
+// Col·leccions de l'app Android (simulant el que fa l'app)
+// ------------------------------------------------------------------
+const anon = () => env.unauthenticatedContext().firestore();
+
+describe("app: animals", () => {
+  const animal = (over = {}) => ({ name: "Nou", animalShelter: "shelter1", animalCategory: "dog", services: { walks: true }, ...over });
+  it("tothom pot veure els animals, fins i tot sense compte", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "animals/rex")));
+  });
+  it("la protectora crea un animal a nom seu", async () => {
+    await assertSucceeds(setDoc(doc(as("shelter1"), "animals/nou"), animal()));
+  });
+  it("una persona normal no pot crear animals", async () => {
+    await assertFails(setDoc(doc(as("anna"), "animals/nou"), animal({ animalShelter: "anna" })));
+  });
+  it("no es pot crear un animal a nom d'una altra protectora", async () => {
+    await assertFails(setDoc(doc(as("shelter2"), "animals/nou"), animal()));
+  });
+  it("la protectora edita el seu animal amb set() sencer, com fa l'app", async () => {
+    await assertSucceeds(setDoc(doc(as("shelter1"), "animals/rex"), { name: "Rex II", animalShelter: "shelter1" }));
+  });
+  it("una altra protectora no el pot editar ni esborrar", async () => {
+    await assertFails(setDoc(doc(as("shelter2"), "animals/rex"), { name: "Robat", animalShelter: "shelter2" }));
+    await assertFails(deleteDoc(doc(as("shelter2"), "animals/rex")));
+  });
+  it("sense compte no es pot tocar res", async () => {
+    await assertFails(setDoc(doc(anon(), "animals/rex"), { name: "X", animalShelter: "shelter1" }));
+    await assertFails(deleteDoc(doc(anon(), "animals/rex")));
+  });
+  it("la protectora esborra el seu animal", async () => {
+    await assertSucceeds(deleteDoc(doc(as("shelter1"), "animals/rex")));
+  });
+});
+
+describe("app: protectores, categories i usuaris", () => {
+  it("la fitxa de protectora és pública i només l'edita ella", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "animal_shelters/shelter1")));
+    await assertSucceeds(setDoc(doc(as("shelter1"), "animal_shelters/shelter1"), { name: "Nou nom" }));
+    await assertFails(setDoc(doc(as("anna"), "animal_shelters/shelter1"), { name: "Hack" }));
+  });
+  it("les categories només es llegeixen", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "animal_categories/dog")));
+    await assertFails(setDoc(doc(as("shelter1"), "animal_categories/cat"), { name: "Gats" }));
+  });
+  it("cadascú llegeix i desa el seu perfil", async () => {
+    await assertSucceeds(getDoc(doc(as("anna"), "users/anna")));
+    await assertSucceeds(setDoc(doc(as("anna"), "users/anna"), { name: "Anna", surname: "Puig", email: "anna@example.com", photoUrl: "", isAnimalShelter: false }));
+  });
+  it("un usuari nou pot crear el seu perfil (registre)", async () => {
+    await assertSucceeds(setDoc(doc(as("nou"), "users/nou"), { name: "Nou", isAnimalShelter: false }));
+  });
+  it("una persona no pot llegir ni editar el perfil d'una altra", async () => {
+    await assertFails(getDoc(doc(as("bob"), "users/anna")));
+    await assertFails(setDoc(doc(as("bob"), "users/anna"), { name: "Hack" }));
+    await assertFails(getDoc(doc(anon(), "users/anna")));
+  });
+  it("una protectora pot llegir perfils (per veure qui reserva)", async () => {
+    await assertSucceeds(getDoc(doc(as("shelter1"), "users/anna")));
+  });
+  it("els preferits són privats", async () => {
+    await assertSucceeds(setDoc(doc(as("anna"), "users/anna/animal_favs/f1"), { animal: "rex", user: "anna" }));
+    await assertSucceeds(getDoc(doc(as("anna"), "users/anna/animal_favs/f1")));
+    await assertFails(getDoc(doc(as("bob"), "users/anna/animal_favs/f1")));
+    await assertFails(setDoc(doc(as("bob"), "users/anna/animal_favs/f2"), { animal: "rex", user: "anna" }));
+  });
+});
+
+describe("app: animal_walk_bookings (reserves antigues)", () => {
+  const b = (over = {}) => ({ animal: "rex", animalShelter: "shelter1", user: "anna", date: at(48 * H), ...over });
+  it("una persona reserva a nom seu", async () => {
+    await assertSucceeds(setDoc(doc(as("anna"), "animal_walk_bookings/b1"), b()));
+  });
+  it("no es pot reservar a nom d'una altra o amb una protectora falsa", async () => {
+    await assertFails(setDoc(doc(as("bob"), "animal_walk_bookings/b1"), b()));
+    await assertFails(setDoc(doc(as("anna"), "animal_walk_bookings/b1"), b({ animalShelter: "shelter2" })));
+  });
+  it("amb compte es poden consultar (l'app mira si el dia és lliure)", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "animal_walk_bookings/b1"), b()));
+    await assertSucceeds(getDoc(doc(as("bob"), "animal_walk_bookings/b1")));
+    await assertFails(getDoc(doc(anon(), "animal_walk_bookings/b1")));
+  });
+  it("la protectora pot esborrar reserves dels seus animals; una altra persona no", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "animal_walk_bookings/b1"), b()));
+    await assertFails(deleteDoc(doc(as("bob"), "animal_walk_bookings/b1")));
+    await assertSucceeds(deleteDoc(doc(as("shelter1"), "animal_walk_bookings/b1")));
+  });
+});
+
+describe("col·leccions desconegudes", () => {
+  it("queden tancades", async () => {
+    await assertFails(setDoc(doc(as("anna"), "qualsevol/x"), { a: 1 }));
+    await assertFails(getDoc(doc(anon(), "qualsevol/x")));
   });
 });
