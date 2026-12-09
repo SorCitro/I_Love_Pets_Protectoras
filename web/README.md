@@ -23,7 +23,9 @@ Les col·leccions de l'app (`animals`, `animal_shelters`, `users`, `animal_categ
 
 ## Regles de seguretat
 
-`firebase/firestore.rules`: **no el publiquis sencer**; copia només el bloc web dins les regles actuals. Tests: `cd firebase && npm install && npm test` (cal Java per a l'emulador).
+`firebase/firestore.rules` és el fitxer **complet** de regles de Firestore (app Android + web). Es publica sencer: Firebase Console → Firestore Database → Regles → enganxar-hi tot el contingut → Publicar. Tests (47, amb l'emulador; cal Java): `cd firebase && npm install && npm test`.
+
+Dades de prova per a l'emulador: `npm run emulators` i, en una altra terminal, `npm run seed` (dins `firebase/`). A `web/.env.local` posa `NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true`.
 
 ## Normes per defecte
 
